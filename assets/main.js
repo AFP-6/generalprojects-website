@@ -1,0 +1,314 @@
+/* GENERAL PROJECTS – Website-Skript (alle Sprachen) */
+const ENDPOINT = "https://script.google.com/macros/s/AKfycbwaLLo84kj__o6ToHhXOdzsEEsWiecakW5ABiCNrK2rup0wkaZN4-ValvREoEW5UuiQHw/exec";
+const PREVIEW = false; // nur in der Claude-Vorschau true
+// Telefonische Erreichbarkeit (Wochentag 1 = Mo … 7 = So). Gesetzliche Feiertage in Rheinland-Pfalz werden automatisch berücksichtigt.
+const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [9, 18] };
+{
+  const root = document.documentElement, G = window.GP || { t: {} }, T = G.t;
+  const store = {
+    get(k) { try { const v = localStorage.getItem(k); if (v !== null) return v; } catch (_) {} try { return JSON.parse(window.name || "{}")[k] || null; } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} let o = {}; try { o = JSON.parse(window.name || "{}") || {}; } catch (_) {} o[k] = v; try { window.name = JSON.stringify(o); } catch (_) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (_) {} let o = {}; try { o = JSON.parse(window.name || "{}") || {}; } catch (_) {} delete o[k]; try { window.name = JSON.stringify(o); } catch (_) {} }
+  };
+  document.querySelectorAll(".yr").forEach(s => s.textContent = new Date().getFullYear());
+
+  /* Auf-/Zuklappmenüs (Menü, Sprache) */
+  const dds = [...document.querySelectorAll(".dd")];
+  const closeAll = except => dds.forEach(d => { if (d !== except) { d.classList.remove("open"); d.querySelector("button").setAttribute("aria-expanded", "false"); } });
+  dds.forEach(d => {
+    const b = d.querySelector("button");
+    b.addEventListener("click", e => { e.stopPropagation(); const o = !d.classList.contains("open"); closeAll(d); d.classList.toggle("open", o); b.setAttribute("aria-expanded", o); });
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".dd") || e.target.classList.contains("mdd")) closeAll(); });
+  document.querySelectorAll(".mclose").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); closeAll(); }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
+
+  /* Sprache merken */
+  document.querySelectorAll("[data-lang]").forEach(a => a.addEventListener("click", () => store.set("gp-lang", a.dataset.lang)));
+
+  /* Darstellung: automatisch → hell → dunkel, bleibt auf allen Seiten erhalten */
+  const tb = document.querySelector(".theme");
+  const lab = { auto: T.theme_auto, light: T.theme_light, dark: T.theme_dark };
+  let mode = store.get("gp-theme"); if (mode !== "light" && mode !== "dark") mode = "auto";
+  const apply = m => {
+    if (m === "auto") delete root.dataset.gpTheme; else root.dataset.gpTheme = m;
+    if (tb) { tb.dataset.mode = m; const l = (T.theme || "") + ": " + (lab[m] || m); tb.setAttribute("aria-label", l); tb.title = l; }
+  };
+  apply(mode);
+  if (tb) tb.addEventListener("click", () => { mode = { auto: "light", light: "dark", dark: "auto" }[mode]; if (mode === "auto") store.del("gp-theme"); else store.set("gp-theme", mode); apply(mode); });
+
+  /* Telefonische Erreichbarkeit nach Uhrzeit in Worms, inkl. Feiertage RLP */
+  const easter = y => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return Date.UTC(y, mo - 1, da); };
+  const holiday = (y, mo, d) => {
+    const key = (mo) * 100 + d; if ([101, 501, 1003, 1101, 1225, 1226].includes(key)) return true;
+    const diff = Math.round((Date.UTC(y, mo - 1, d) - easter(y)) / 864e5); return [-2, 1, 39, 50, 60].includes(diff);
+  };
+  const nowBerlin = () => {
+    const p = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).forEach(x => p[x.type] = x.value);
+    return { y: +p.year, mo: +p.month, d: +p.day, wd: { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[p.weekday], h: +p.hour + (+p.minute) / 60 };
+  };
+  const fill = (s, o) => String(s || "").replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
+  const statusText = () => {
+    const n = nowBerlin(), base = Date.UTC(n.y, n.mo - 1, n.d);
+    for (let i = 0; i < 14; i++) {
+      const dt = new Date(base + i * 864e5), y = dt.getUTCFullYear(), mo = dt.getUTCMonth() + 1, d = dt.getUTCDate(), wd = ((n.wd - 1 + i) % 7) + 1, z = HOURS[wd];
+      if (!z || holiday(y, mo, d)) continue;
+      if (i === 0 && n.h >= z[0] && n.h < z[1]) return [true, fill(T.st_open, { h: z[1] })];
+      if (i === 0 && n.h >= z[1]) continue;
+      const when = i === 0 ? T.st_today : i === 1 ? T.st_tomorrow : (T.days || [])[wd - 1];
+      return [false, fill(T.st_next, { when, h: z[0] }).split(" · ")[0]];
+    }
+    return [false, T.st_any];
+  };
+  const paint = () => { const [on, txt] = statusText(); document.querySelectorAll("[data-status]").forEach(el => { el.textContent = txt; el.classList.toggle("on", on); }); };
+  paint(); setInterval(paint, 60000);
+
+  /* Kopfzeile beim Scrollen leicht transparent */
+  const top = document.querySelector(".top");
+  if (top) { const onS = () => top.classList.toggle("scrolled", scrollY > 8); onS(); addEventListener("scroll", onS, { passive: true }); }
+
+  /* Dezente Einblendung – bei jedem Hinein-Scrollen, in beide Richtungen */
+  const rv = document.querySelectorAll(".rv");
+  if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add("in"); e.target.classList.remove("above"); }
+      else { e.target.classList.remove("in"); e.target.classList.toggle("above", e.boundingClientRect.top < 0); }
+    }), { rootMargin: "0px 0px -6% 0px", threshold: 0.04 });
+    rv.forEach(el => io.observe(el));
+  } else rv.forEach(el => el.classList.add("in"));
+
+  /* Pinselhaus-Intro auf der Startseite – bei jedem Aufruf, Klick überspringt */
+  const qw = document.querySelector(".qwrap"), intro = qw && qw.querySelector(".intro");
+  if (intro) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) intro.remove();
+    else {
+      let done = false;
+      const root = document.documentElement, mobile = matchMedia("(max-width: 760px)").matches;
+      let seen = /(^|;)gp-splash(;|$)/.test(window.name || "");
+      try { if (document.referrer && new URL(document.referrer).origin === location.origin) seen = true; } catch (_) {}
+      try { if (sessionStorage.getItem("gp-splash") === "1") seen = true; sessionStorage.setItem("gp-splash", "1"); } catch (_) {}
+      try { if (!seen) window.name = (window.name ? window.name + ";" : "") + "gp-splash"; } catch (_) {}
+      const mode = mobile ? (seen ? "mini" : "splash") : "";
+      if (mode) {
+        const hd = document.querySelector(".hd, header");
+        root.style.setProperty("--hh", (hd ? Math.round(hd.getBoundingClientRect().bottom) : 64) + "px");
+        root.classList.add(mode); window.scrollTo(0, 0);
+        if (mode === "mini") root.style.setProperty("--ih", Math.round(Math.min(260, Math.max(200, innerHeight * 0.3))) + "px");
+      }
+      const finish = () => {
+        if (done) return; done = true;
+        if (mode === "mini") {
+          root.classList.add("mini-go"); qw.classList.add("intro-done"); qw.classList.remove("intro-on");
+          intro.style.transition = "opacity .4s"; intro.style.opacity = "0";
+          setTimeout(() => { intro.remove(); root.classList.remove("mini", "mini-go"); }, 900);
+          return;
+        }
+        qw.classList.add("intro-done"); qw.classList.remove("intro-on"); intro.style.transition = "opacity .45s"; intro.style.opacity = "0"; setTimeout(() => { intro.remove(); if (mode) root.classList.remove(mode); }, 480); };
+      qw.classList.add("intro-on");
+      const start = () => { if (intro.classList.contains("play")) return; requestAnimationFrame(() => requestAnimationFrame(() => { intro.classList.add("play"); setTimeout(finish, mode === "splash" ? 3800 : mode === "mini" ? 2750 : 3150); })); };
+      intro.addEventListener("click", finish);
+      if (mode === "splash" && document.readyState !== "complete") { addEventListener("load", start, { once: true }); setTimeout(start, 1500); } else start();
+    }
+  }
+
+  /* Ablauf: Maßkette füllt sich beim Scrollen (Layout-Werte, unabhängig von Animationen) */
+  document.querySelectorAll("ol.tl").forEach(tl => {
+    const items = [...tl.children];
+    let cs = [], raf = 0;
+    const measure = () => {
+      cs = items.map(li => { const n = li.querySelector(".n"); return li.offsetTop + (n ? n.offsetTop + n.offsetHeight / 2 : 0); });
+      tl.style.setProperty("--tl-a", cs[0] + "px");
+      tl.style.setProperty("--tl-len", (cs[cs.length - 1] - cs[0]) + "px");
+    };
+    const upd = () => {
+      raf = 0;
+      const mid = innerHeight * 0.6 - tl.getBoundingClientRect().top;
+      const fill = Math.max(0, Math.min(cs[cs.length - 1] - cs[0], mid - cs[0]));
+      tl.style.setProperty("--tl-fill", fill.toFixed(1) + "px");
+      items.forEach((li, k) => li.classList.toggle("on", mid >= cs[k] - 2));
+    };
+    const req = () => { if (!raf) raf = requestAnimationFrame(upd); };
+    measure(); upd();
+    addEventListener("scroll", req, { passive: true });
+    addEventListener("resize", () => { measure(); req(); });
+    addEventListener("load", () => { measure(); req(); });
+  });
+
+  /* Fotos im Hintergrund: erst zeigen, wenn geladen */
+  document.documentElement.classList.add("js");
+  document.querySelectorAll(".phbg").forEach(el => {
+    const m = /url\(["']?([^"')]+)/.exec(el.style.backgroundImage || ""); if (!m) return el.classList.add("ld");
+    const im = new Image(); im.onload = im.onerror = () => el.classList.add("ld"); im.src = m[1];
+    if (im.complete) el.classList.add("ld");
+  });
+
+  /* Kontakt-Knopf: antippen öffnet, ziehen verschiebt */
+  const fab = document.querySelector(".fab");
+  if (fab) {
+    const btn = fab.querySelector(".fab-btn"), panel = fab.querySelector(".fab-panel");
+    let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false, down = false, moved = false;
+    const place = (x, y) => {
+      const w = btn.offsetWidth, h = btn.offsetHeight;
+      x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(70, Math.min(innerHeight - h - 8, y));
+      fab.style.setProperty("--fx", x + "px"); fab.style.setProperty("--fy", y + "px"); fab.classList.add("moved");
+      const left = x + w / 2 < innerWidth / 2, up = y + h / 2 > innerHeight / 2;
+      const pw = Math.min(320, innerWidth - 32); panel.style.left = left ? Math.min(x, innerWidth - pw - 16) + "px" : "auto"; panel.style.right = left ? "auto" : (innerWidth - x - w) + "px";
+      panel.style.top = up ? "auto" : (y + h + 12) + "px"; panel.style.bottom = up ? (innerHeight - y + 12) + "px" : "auto";
+      return [x, y];
+    };
+    try { const p = JSON.parse(sessionStorage.getItem("gp-fab") || "null"); if (p) place(p[0] * innerWidth, p[1] * innerHeight); } catch (_) {}
+    btn.addEventListener("pointerdown", e => { down = true; dragging = false; moved = false; sx = e.clientX; sy = e.clientY; const r = btn.getBoundingClientRect(); ox = r.left; oy = r.top; });
+    addEventListener("pointermove", e => {
+      if (!down) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!dragging && Math.hypot(dx, dy) > 8) { dragging = true; fab.classList.add("drag"); try { btn.setPointerCapture(e.pointerId); } catch (_) {} }
+      if (dragging) { e.preventDefault(); place(ox + dx, oy + dy); moved = true; }
+    }, { passive: false });
+    const up = () => {
+      if (!down) return; down = false; fab.classList.remove("drag");
+      if (dragging) { const r = btn.getBoundingClientRect(); try { sessionStorage.setItem("gp-fab", JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (_) {} }
+    };
+    addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    btn.addEventListener("click", e => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; dragging = false; } }, true);
+  }
+
+  /* Formulare */
+  /* Dateien in voller Qualität übernehmen. Nur sehr große Bilder (über 12 MB) oder wenn die
+     Gesamtgröße zu groß würde, werden behutsam verkleinert (max. 4000 px, hohe Qualität). */
+  const ONE = 12 * 1024 * 1024, TOTAL = 30 * 1024 * 1024;
+  const asData = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ name: f.name, type: f.type || "application/octet-stream", data: r.result }); r.onerror = rej; r.readAsDataURL(f); });
+  const scale = (f, max, q) => new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res({ name: f.name.replace(/\.[^.]+$/, "") + ".jpg", type: "image/jpeg", data: c.toDataURL("image/jpeg", q) });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(); };
+    img.src = url;
+  });
+  const size = list => list.reduce((n, x) => n + x.data.length * 0.75, 0);
+  const take = async (f, list) => {
+    const isImg = /^image\//.test(f.type), room = TOTAL - size(list);
+    if (f.size <= ONE && f.size <= room) return asData(f);
+    if (!isImg) throw 0;
+    for (const [m, q] of [[4000, 0.92], [3000, 0.9], [2200, 0.88]]) { const r = await scale(f, m, q); if (r.data.length * 0.75 <= Math.min(ONE, room)) return r; }
+    throw 0;
+  };
+
+  document.querySelectorAll("form[data-type]").forEach(form => {
+    const files = [], input = form.querySelector("[data-files]"), drop = input && input.closest(".drop"),
+          thumbs = form.querySelector(".thumbs"), msg = form.querySelector(".msg"), send = form.querySelector("[type=submit]"),
+          MAX = input ? +(input.dataset.max || 8) : 0, sendLabel = send.textContent;
+    const show = (k, t) => { msg.className = "msg " + k; msg.textContent = t; };
+    try {
+      const pre = new URLSearchParams(location.search).get("leistung") || location.hash.slice(1);
+      if (pre) form.querySelectorAll("input[name=leistung]").forEach(c => { if (c.dataset.slug === pre) c.checked = true; });
+    } catch (_) {}
+    const draw = () => {
+      if (!thumbs) return; thumbs.innerHTML = "";
+      files.forEach((f, i) => {
+        const fig = document.createElement("figure"), b = document.createElement("button");
+        if (f.type.startsWith("image/")) { const im = document.createElement("img"); im.src = f.data; im.alt = f.name; fig.append(im); }
+        else fig.append(document.createTextNode("PDF " + f.name.slice(0, 18)));
+        b.type = "button"; b.textContent = "×"; b.setAttribute("aria-label", T.m_remove || "×");
+        b.addEventListener("click", () => { files.splice(i, 1); draw(); });
+        fig.append(b); thumbs.append(fig);
+      });
+    };
+    const add = async list => {
+      for (const f of list) {
+        if (files.length >= MAX) { show("err", fill(T.m_max, { n: MAX })); break; }
+        try {
+          if (f.type.startsWith("image/") || (f.type === "application/pdf" && input.accept.includes("pdf"))) files.push(await take(f, files));
+          else throw 0;
+        } catch (_) { show("err", fill(T.m_file, { f: f.name })); }
+      }
+      draw();
+    };
+    if (input) {
+      input.addEventListener("change", () => { add([...input.files]); input.value = ""; });
+      ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+      ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+      drop.addEventListener("drop", e => add([...e.dataTransfer.files]));
+    }
+    /* Pflichtfelder: Hinweis direkt am Feld */
+    const errFor = f => { let e = f.querySelector(":scope > .ferr"); if (!e) { e = document.createElement("span"); e.className = "ferr"; f.append(e); } return e; };
+    const mark = (f, txt) => { f.classList.add("invalid"); errFor(f).textContent = txt; };
+    const unmark = f => f && f.classList.remove("invalid");
+    form.addEventListener("input", e => unmark(e.target.closest(".f, .check")));
+    form.addEventListener("change", e => unmark(e.target.closest(".f, .check")));
+    /* Bestätigung: Zusammenfassung aller Angaben (in der Sprache der Seite) */
+    /* Sonstiges Gewerk: Textfeld erscheint beim Anhaken und ist dann Pflicht */
+    const other = form.querySelector("#pf-other, #kf-other"), otherBox = form.querySelector('input[name="gewerke"][value="Sonstiges Gewerk"], input[name="leistung"][value="Sonstiges"]');
+    const isOther = v => v === "Sonstiges Gewerk" || v === "Sonstiges";
+    if (other && otherBox) {
+      const sync = () => { other.required = otherBox.checked; other.tabIndex = otherBox.checked ? 0 : -1; };
+      otherBox.addEventListener("change", sync); sync();
+    }
+    const fail = form.querySelector(".failbox"), grid = form.closest(".kgrid"), done = grid && grid.querySelector(".done");
+    const lbl = f => { const l = f.querySelector(":scope > label, :scope > .lbl"); return l ? l.textContent.replace("*", "").replace(/\s+/g, " ").trim() : ""; };
+    const summary = () => {
+      const rows = [];
+      form.querySelectorAll(".f").forEach(f => {
+        const l = lbl(f); if (!l) return; let v = "";
+        if (f.querySelector("[data-files]")) v = files.length ? String(files.length) : "";
+        else if (f.querySelector(".chips")) { v = [...f.querySelectorAll(".chips input:checked")].map(i => i.nextElementSibling.textContent.replace(/\u00ad/g, "").trim() + (isOther(i.value) && other && other.value.trim() ? ": " + other.value.trim() : "")).join(", "); }
+        else if (f.querySelector("select")) { const x = f.querySelector("select"); v = x.selectedIndex >= 0 ? x.options[x.selectedIndex].text : ""; }
+        else if (f.querySelector("input[type=checkbox]")) v = f.querySelector("input[type=checkbox]").checked ? "✓" : "";
+        else { const x = f.querySelector("input, textarea"); v = x ? x.value.trim() : ""; }
+        if (v) rows.push([l, v.length > 600 ? v.slice(0, 600) + " …" : v]);
+      });
+      return rows;
+    };
+    const doneView = (rows, mail, preview) => {
+      if (!done) return show("ok", form.dataset.type === "kunde" ? T.m_ok_kunde : T.m_ok_partner);
+      const dl = done.querySelector("dl"); dl.innerHTML = "";
+      rows.forEach(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
+      done.querySelector("[data-mailnote]").textContent = T.done_mail.replace("{mail}", mail || "") + (preview ? " – " + T.m_preview : "");
+      grid.classList.add("sent"); done.hidden = false;
+      const y = done.getBoundingClientRect().top + window.scrollY - 96;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" }); done.focus({ preventScroll: true });
+    };
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault(); if (fail) fail.hidden = true;
+      const fd = new FormData(form), type = form.dataset.type, bad = [];
+      form.querySelectorAll(".invalid").forEach(unmark);
+      form.querySelectorAll("[required]").forEach(inp => {
+        if (inp.type === "checkbox") { if (!inp.checked) { const c = inp.closest(".check"); c.classList.add("invalid"); bad.push(c); } return; }
+        const f = inp.closest(".f"); const v = String(inp.value || "").trim();
+        if (!v) { mark(f, T.req_field); bad.push(f); }
+        else if (inp.type === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { mark(f, T.m_email); bad.push(f); }
+      });
+      form.querySelectorAll("[data-req]").forEach(g => { if (!g.querySelector("input:checked")) { const f = g.closest(".f"); mark(f, T.req_choice); bad.push(f); } });
+      if (bad.length) {
+        bad.sort((a, b) => a.compareDocumentPosition(b) & 2 ? 1 : -1);
+        const names = bad.map(f => { const l = f.querySelector(":scope > label, :scope > .lbl"); return l ? l.textContent.replace("*", "").trim() : ""; }).filter(Boolean);
+        show("err", names.length ? T.m_missing + names.join(", ") + "." : T.m_consent);
+        bad[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        const fo = bad[0].querySelector("input:not([type=hidden]), select, textarea"); if (fo) setTimeout(() => fo.focus({ preventScroll: true }), 350);
+        return;
+      }
+      const multi = type === "kunde" ? "leistung" : "gewerke";
+      if (fd.get("website")) return;
+      const data = { typ: type, sprache: G.lang || "de", seite: location.href, dateien: files };
+      for (const [k, v] of fd.entries()) if (!["dsgvo", "website", "leistung", "gewerke", "gewerk_sonstiges", "leistung_sonstiges"].includes(k)) data[k] = v;
+      const otherTxt = String(fd.get("gewerk_sonstiges") || fd.get("leistung_sonstiges") || "").trim();
+      data[multi === "leistung" ? "leistungen" : "gewerke"] = fd.getAll(multi).map(v => isOther(v) && otherTxt ? v + ": " + otherTxt : v).join(", ");
+      data.rueckruf = fd.get("rueckruf") ? "ja" : "nein";
+      if (type !== "kunde") data.gebiet = fd.get("base") + " · " + fd.get("radius");
+      const rows = summary(); data.zusammenfassung = rows;
+      const failNow = () => { msg.className = "msg"; fail.hidden = false; fail.scrollIntoView({ behavior: "smooth", block: "center" }); };
+      if (PREVIEW) { if (String(fd.get("name") || "").trim().toLowerCase() === "test-fehler") return failNow(); return doneView(rows, data.email, true); }
+      send.disabled = true; send.textContent = T.m_sending;
+      try {
+        const r = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) });
+        const j = await r.json(); if (!j.ok) throw new Error(j.error);
+        doneView(rows, data.email, false);
+        form.reset(); files.length = 0; draw();
+      } catch (_) { failNow(); }
+      finally { send.disabled = false; send.textContent = sendLabel; }
+    });
+  });
+}
