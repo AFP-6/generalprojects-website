@@ -612,12 +612,14 @@ body{font-size:16.5px}
 .done .lead{margin:0 0 18px}
 .done-mail{max-width:none;display:flex;gap:10px;align-items:flex-start;margin:0 0 22px;padding:12px 14px;border-radius:8px;background:color-mix(in srgb,var(--acc) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);font-size:15px;line-height:1.5}
 .done-mail .i{flex:none;margin-top:2px;stroke:var(--accd)}
-.done-sum{border-top:1px solid var(--line);padding-top:18px;margin-bottom:22px}
-.done-sum h3{font-size:18px;margin:0 0 12px}
-.done-sum dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:0;margin:0;font-size:15px}
-.done-sum dt,.done-sum dd{margin:0;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
-.done-sum dt{color:var(--muted);padding-inline-end:14px}
-.done-sum dd{font-weight:600;overflow-wrap:anywhere;white-space:pre-line}
+.done-mail .done-addr{display:block;margin:4px 0 6px;font-size:clamp(17px,1.6vw,20px);font-weight:700;color:var(--ink);overflow-wrap:anywhere;unicode-bidi:isolate;text-align:start}
+.done-mail small{display:block;font-size:13.5px;color:var(--muted)}
+.done-mail{margin-bottom:0}
+.done-next h3{margin:0 0 14px}
+.done-next .dsteps{list-style:none;margin:0 0 20px;padding:0;counter-reset:st}
+.done-next .dsteps li{counter-increment:st;display:grid;grid-template-columns:30px 1fr;gap:12px;margin:0 0 14px;line-height:1.5}
+.done-next .dsteps li::before{content:counter(st);width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;font-size:14px;line-height:28px;text-align:center}
+.done-next .btns{margin-top:4px}
 .done-next{position:sticky;top:96px}
 .failbox{margin:6px 0 16px;padding:16px 18px;border-radius:8px;background:color-mix(in srgb,#c4554d 12%,var(--bg));border:1px solid #c4554d}
 .failbox[hidden]{display:none}
@@ -651,9 +653,6 @@ body{font-size:16.5px}
  .done{grid-template-columns:1fr;gap:16px}
  .done-main{padding:22px 18px}
  .done-ic{width:56px;height:56px;margin-bottom:14px}
- .done-sum dl{grid-template-columns:1fr}
- .done-sum dt{padding:8px 0 0;border:0;font-size:13.5px}
- .done-sum dd{padding:2px 0 8px}
  .done-next{position:static}
  .done .btns .btn{flex:1 1 100%}
  /* Kopfzeile ohne Kästen */
@@ -1015,3 +1014,4 @@ html.upl-lock{overflow:hidden}
 .upl-wait .upl-ic{width:68px;height:68px;margin:0 auto 20px}
 .upl-wait .upl-ic span{width:30px;height:30px;border-width:3.5px}
 .upl-wait .upl-hint{margin-bottom:0}
+[dir=rtl] .done-mail .done-addr{text-align:right}

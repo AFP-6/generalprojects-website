@@ -298,17 +298,23 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     };
     const doneView = (rows, mail, preview) => {
       if (!done) return show("ok", form.dataset.type === "kunde" ? T.m_ok_kunde : T.m_ok_partner);
-      const dl = done.querySelector("dl"); dl.innerHTML = "";
-      rows.forEach(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
-      done.querySelector("[data-mailnote]").textContent = T.done_mail.replace("{mail}", mail || "") + (preview ? " – " + T.m_preview : "");
+      const note = done.querySelector("[data-mailnote]"), b = document.createElement("b"), sm = document.createElement("small");
+      b.className = "done-addr"; b.textContent = mail || ""; b.dir = "ltr";
+      sm.textContent = T.done_spam + (preview ? " – " + T.m_preview : "");
+      note.replaceChildren(document.createTextNode(T.done_to), b, sm);
       grid.classList.add("sent"); done.hidden = false;
       const y = done.getBoundingClientRect().top + window.scrollY - 96;
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" }); done.focus({ preventScroll: true });
     };
+    // iPhone-Autofill setzt teils die Mobilnummer ohne führende 0 ein („177 …“) – deutsche Mobilnummer dann mit 0 ergänzen.
+    const telNorm = v => { v = String(v || "").trim(); const n = v.replace(/\D/g, ""); return /^1[5-7]\d/.test(v) && /^[\d ()\/-]{9,16}$/.test(v) && n.length >= 10 && n.length <= 11 ? "0" + v : v; };
+    const telIn = form.querySelector('input[type="tel"]');
+    if (telIn) telIn.addEventListener("change", () => { const v = telNorm(telIn.value); if (v !== telIn.value) telIn.value = v; });
     form.addEventListener("submit", async ev => {
       ev.preventDefault(); if (fail) fail.hidden = true;
       if (send.disabled) return;
       send.disabled = true; await adding; send.disabled = false; // erst senden, wenn alle Fotos fertig vorbereitet sind
+      if (telIn) telIn.value = telNorm(telIn.value);
       const fd = new FormData(form), type = form.dataset.type, bad = [];
       form.querySelectorAll(".invalid").forEach(unmark);
       form.querySelectorAll("[required]").forEach(inp => {
