@@ -176,50 +176,31 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
   /* Dateien in voller Qualität übernehmen. Nur sehr große Bilder (über 12 MB) oder wenn die
      Gesamtgröße zu groß würde, werden behutsam verkleinert (max. 4000 px, hohe Qualität). */
   const ONE = 12 * 1024 * 1024, TOTAL = 30 * 1024 * 1024;
-  /* Upload-Fenster (v23.1): Warte-Hinweis mit Prozentanzeige beim Absenden.
-     Das Formularskript (v6) empfängt alles in einem Stück; der Browser kann dabei keinen echten
-     Fortschritt melden. Der Balken folgt daher der gemessenen Übertragungsdauer (ca. 2,5 s + 4,4 s je MB),
-     bleibt bis zur Bestätigung von Google unter 100 % und springt erst bei erfolgreicher Annahme auf 100 %. */
+  /* Warte-Fenster (v23.1): Ladekreis + beruhigender Hinweis beim Absenden, bis Google den Empfang bestätigt.
+     Bewusst ohne Prozentbalken: Das Formularskript v6 empfängt alles in einem Stück, echter Fortschritt ist nicht messbar. */
   const uplGuard = e => { e.preventDefault(); e.returnValue = ""; return ""; };
   const upl = (() => {
-    let el, bar, pct, sub, slow, raf = 0, shown = 0, t0 = 0, dur = 3000, done = false;
+    let el, slow, timer = 0;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const build = () => {
-      el = document.createElement("div"); el.className = "upl"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.hidden = true;
-      el.innerHTML = '<div class="upl-box"><div class="upl-ic" aria-hidden="true"><span></span></div><h3></h3><p class="upl-hint"></p>' +
-        '<div class="upl-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upl-bar"></div></div>' +
-        '<div class="upl-row"><b class="upl-pct" dir="ltr">0 %</b><span class="upl-sub"></span></div><p class="upl-slow" aria-live="polite"></p></div>';
+      el = document.createElement("div"); el.className = "upl upl-wait"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-busy", "true"); el.hidden = true;
+      el.innerHTML = '<div class="upl-box"><div class="upl-ic" aria-hidden="true"><span></span></div><h3></h3><p class="upl-hint"></p><p class="upl-slow" aria-live="polite"></p></div>';
       el.querySelector("h3").textContent = T.up_title || T.m_sending;
-      el.querySelector(".upl-hint").textContent = T.up_hint || "";
-      bar = el.querySelector(".upl-bar"); pct = el.querySelector(".upl-pct"); sub = el.querySelector(".upl-sub"); slow = el.querySelector(".upl-slow");
+      el.querySelector(".upl-hint").textContent = T.up_wait || T.up_hint || "";
+      slow = el.querySelector(".upl-slow");
       document.body.appendChild(el);
-    };
-    const target = () => {
-      if (done) return 1;
-      const t = (performance.now() - t0) / dur;            // 1 = erwartete Dauer erreicht
-      return t < 1 ? 0.9 * (1 - Math.pow(1 - t, 1.6)) : 0.9 + 0.08 * (1 - Math.exp(-(t - 1) * 1.2)); // max. 98 % bis zur Bestätigung
-    };
-    const paint = () => {
-      const g = target();
-      shown = Math.max(shown, shown + (g - shown) * (done ? 0.35 : 0.15));
-      if (done && 1 - shown < 0.004) shown = 1;
-      const p = Math.min(100, Math.floor(shown * 100));
-      bar.style.width = (shown * 100).toFixed(2) + "%"; pct.textContent = p + " %";
-      bar.parentNode.setAttribute("aria-valuenow", String(p));
-      const late = (performance.now() - t0) / dur;
-      sub.textContent = late >= 0.85 || done ? (T.up_saving || "") : "";
-      slow.textContent = !done && late > 2.2 ? (T.up_slow || "") : "";
-      raf = requestAnimationFrame(paint);
     };
     return {
       open(bytes) {
         if (!el) build();
-        shown = 0; done = false; t0 = performance.now(); dur = 2500 + bytes / 1048576 * 4400;
+        slow.textContent = ""; clearTimeout(timer);
+        // Hinweis bei langer Dauer: etwa doppelt so lange wie üblich (2,5 s + 4,4 s je MB), frühestens nach 20 s
+        timer = setTimeout(() => { slow.textContent = T.up_slow || ""; }, Math.max(20000, 2 * (2500 + bytes / 1048576 * 4400)));
         document.documentElement.classList.add("upl-lock"); el.hidden = false;
-        requestAnimationFrame(() => el.classList.add("on")); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
+        requestAnimationFrame(() => el.classList.add("on"));
       },
-      async finish() { done = true; for (let k = 0; k < 60 && shown < 1; k++) await sleep(16); await sleep(380); this.close(); },
-      close() { if (!el) return; cancelAnimationFrame(raf); el.classList.remove("on"); document.documentElement.classList.remove("upl-lock"); setTimeout(() => { if (!el.classList.contains("on")) el.hidden = true; }, 260); }
+      async finish() { clearTimeout(timer); await sleep(250); this.close(); },
+      close() { if (!el) return; clearTimeout(timer); el.classList.remove("on"); document.documentElement.classList.remove("upl-lock"); setTimeout(() => { if (!el.classList.contains("on")) el.hidden = true; }, 260); }
     };
   })();
   const asData = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ name: f.name, type: f.type || "application/octet-stream", data: r.result }); r.onerror = rej; r.readAsDataURL(f); });
@@ -235,8 +216,13 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     img.src = url;
   });
   const size = list => list.reduce((n, x) => n + x.data.length * 0.75, 0);
-  const take = async (f, list) => {
+  const take = async (f, list, optimize) => {
     const isImg = /^image\//.test(f.type), room = TOTAL - size(list);
+    /* v23.1: JPEG-Fotos > 1,5 MB behutsam optimieren (max. 4000 px, Qualität 0,92), nur bei mindestens 25 % Ersparnis –
+       spart Upload-Zeit, ohne sichtbaren Qualitätsverlust. PDFs und kleine Bilder bleiben unverändert. */
+    if (optimize && f.type === "image/jpeg" && f.size > 1.5 * 1024 * 1024) {
+      try { const r = await scale(f, 4000, 0.92); if (r.data.length * 0.75 <= Math.min(ONE, room) && r.data.length * 0.75 <= f.size * 0.75) return r; } catch (_) {}
+    }
     if (f.size <= ONE && f.size <= room) return asData(f);
     if (!isImg) throw 0;
     for (const [m, q] of [[4000, 0.92], [3000, 0.9], [2200, 0.88]]) { const r = await scale(f, m, q); if (r.data.length * 0.75 <= Math.min(ONE, room)) return r; }
@@ -263,11 +249,13 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
         fig.append(b); thumbs.append(fig);
       });
     };
-    const add = async list => {
+    let adding = Promise.resolve();
+    const add = list => (adding = adding.then(() => addNow(list)).catch(() => {}));
+    const addNow = async list => {
       for (const f of list) {
         if (files.length >= MAX) { show("err", fill(T.m_max, { n: MAX })); break; }
         try {
-          if (f.type.startsWith("image/") || (f.type === "application/pdf" && input.accept.includes("pdf"))) files.push(await take(f, files));
+          if (f.type.startsWith("image/") || (f.type === "application/pdf" && input.accept.includes("pdf"))) files.push(await take(f, files, form.dataset.type === "kunde"));
           else throw 0;
         } catch (_) { show("err", fill(T.m_file, { f: f.name })); }
       }
@@ -319,6 +307,8 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     };
     form.addEventListener("submit", async ev => {
       ev.preventDefault(); if (fail) fail.hidden = true;
+      if (send.disabled) return;
+      send.disabled = true; await adding; send.disabled = false; // erst senden, wenn alle Fotos fertig vorbereitet sind
       const fd = new FormData(form), type = form.dataset.type, bad = [];
       form.querySelectorAll(".invalid").forEach(unmark);
       form.querySelectorAll("[required]").forEach(inp => {

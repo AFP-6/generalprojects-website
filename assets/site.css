@@ -1011,3 +1011,7 @@ html.upl-lock{overflow:hidden}
 [dir=rtl] .upl-bar{background:linear-gradient(270deg,var(--btn),var(--acc))}
 [dir=rtl] .upl-bar::after{animation-direction:reverse}
 @media (prefers-reduced-motion:reduce){.upl,.upl-box{transition:none}.upl-ic span{animation:none;border-color:var(--acc)}}
+.upl-wait .upl-box{text-align:center;padding-block:clamp(30px,5vw,40px)}
+.upl-wait .upl-ic{width:68px;height:68px;margin:0 auto 20px}
+.upl-wait .upl-ic span{width:30px;height:30px;border-width:3.5px}
+.upl-wait .upl-hint{margin-bottom:0}
