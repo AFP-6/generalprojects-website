@@ -986,3 +986,28 @@ body{overflow-x:clip}
  .quick .dock{margin-top:14px}
 }
 @media (prefers-reduced-motion:reduce){.app .ai{transition:none}}
+
+/* Upload-Fenster mit Fortschrittsbalken (v23.1) */
+html.upl-lock{overflow:hidden}
+.upl{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:color-mix(in srgb,var(--bg) 62%,transparent);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);opacity:0;transition:opacity .25s ease}
+.upl[hidden]{display:none}
+.upl.on{opacity:1}
+.upl-box{width:min(470px,100%);background:var(--card);color:var(--ink);border-radius:12px;box-shadow:0 30px 70px -30px rgba(0,0,0,.55);padding:clamp(24px,4vw,34px);border-top:5px solid var(--acc);transform:translateY(10px) scale(.98);transition:transform .3s ease}
+.upl.on .upl-box{transform:none}
+.upl-ic{width:54px;height:54px;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,var(--card));display:grid;place-items:center;margin-bottom:16px}
+.upl-ic span{width:22px;height:22px;border-radius:50%;border:3px solid color-mix(in srgb,var(--acc) 35%,transparent);border-top-color:var(--acc);animation:uplspin .9s linear infinite}
+.upl h3{font-size:clamp(22px,3vw,27px);margin:0 0 8px}
+.upl-hint{margin:0 0 20px;color:var(--muted);font-size:16px;line-height:1.45}
+.upl-track{position:relative;height:12px;border-radius:99px;background:color-mix(in srgb,var(--acc) 17%,var(--surf2));overflow:hidden}
+.upl-bar{position:relative;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--btn),var(--acc));overflow:hidden;will-change:width}
+.upl-bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:translateX(-100%);animation:uplshine 1.4s ease-in-out infinite}
+.upl-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:12px;font-variant-numeric:tabular-nums}
+.upl-pct{font:700 clamp(26px,4vw,32px)/1 Barlow,sans-serif;color:var(--ink);white-space:nowrap;flex:none}
+.upl-sub{color:var(--muted);font-size:15px;text-align:end}
+.upl-slow{margin:12px 0 0;font-size:14.5px;color:var(--muted);min-height:1.2em}
+.upl-slow:empty{display:none}
+@keyframes uplspin{to{transform:rotate(360deg)}}
+@keyframes uplshine{to{transform:translateX(100%)}}
+[dir=rtl] .upl-bar{background:linear-gradient(270deg,var(--btn),var(--acc))}
+[dir=rtl] .upl-bar::after{animation-direction:reverse}
+@media (prefers-reduced-motion:reduce){.upl,.upl-box{transition:none}.upl-ic span{animation:none;border-color:var(--acc)}}

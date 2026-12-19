@@ -176,6 +176,52 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
   /* Dateien in voller Qualität übernehmen. Nur sehr große Bilder (über 12 MB) oder wenn die
      Gesamtgröße zu groß würde, werden behutsam verkleinert (max. 4000 px, hohe Qualität). */
   const ONE = 12 * 1024 * 1024, TOTAL = 30 * 1024 * 1024;
+  /* Upload-Fenster (v23.1): Warte-Hinweis mit Prozentanzeige beim Absenden.
+     Das Formularskript (v6) empfängt alles in einem Stück; der Browser kann dabei keinen echten
+     Fortschritt melden. Der Balken folgt daher der gemessenen Übertragungsdauer (ca. 2,5 s + 4,4 s je MB),
+     bleibt bis zur Bestätigung von Google unter 100 % und springt erst bei erfolgreicher Annahme auf 100 %. */
+  const uplGuard = e => { e.preventDefault(); e.returnValue = ""; return ""; };
+  const upl = (() => {
+    let el, bar, pct, sub, slow, raf = 0, shown = 0, t0 = 0, dur = 3000, done = false;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const build = () => {
+      el = document.createElement("div"); el.className = "upl"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.hidden = true;
+      el.innerHTML = '<div class="upl-box"><div class="upl-ic" aria-hidden="true"><span></span></div><h3></h3><p class="upl-hint"></p>' +
+        '<div class="upl-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upl-bar"></div></div>' +
+        '<div class="upl-row"><b class="upl-pct" dir="ltr">0 %</b><span class="upl-sub"></span></div><p class="upl-slow" aria-live="polite"></p></div>';
+      el.querySelector("h3").textContent = T.up_title || T.m_sending;
+      el.querySelector(".upl-hint").textContent = T.up_hint || "";
+      bar = el.querySelector(".upl-bar"); pct = el.querySelector(".upl-pct"); sub = el.querySelector(".upl-sub"); slow = el.querySelector(".upl-slow");
+      document.body.appendChild(el);
+    };
+    const target = () => {
+      if (done) return 1;
+      const t = (performance.now() - t0) / dur;            // 1 = erwartete Dauer erreicht
+      return t < 1 ? 0.9 * (1 - Math.pow(1 - t, 1.6)) : 0.9 + 0.08 * (1 - Math.exp(-(t - 1) * 1.2)); // max. 98 % bis zur Bestätigung
+    };
+    const paint = () => {
+      const g = target();
+      shown = Math.max(shown, shown + (g - shown) * (done ? 0.35 : 0.15));
+      if (done && 1 - shown < 0.004) shown = 1;
+      const p = Math.min(100, Math.floor(shown * 100));
+      bar.style.width = (shown * 100).toFixed(2) + "%"; pct.textContent = p + " %";
+      bar.parentNode.setAttribute("aria-valuenow", String(p));
+      const late = (performance.now() - t0) / dur;
+      sub.textContent = late >= 0.85 || done ? (T.up_saving || "") : "";
+      slow.textContent = !done && late > 2.2 ? (T.up_slow || "") : "";
+      raf = requestAnimationFrame(paint);
+    };
+    return {
+      open(bytes) {
+        if (!el) build();
+        shown = 0; done = false; t0 = performance.now(); dur = 2500 + bytes / 1048576 * 4400;
+        document.documentElement.classList.add("upl-lock"); el.hidden = false;
+        requestAnimationFrame(() => el.classList.add("on")); cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
+      },
+      async finish() { done = true; for (let k = 0; k < 60 && shown < 1; k++) await sleep(16); await sleep(380); this.close(); },
+      close() { if (!el) return; cancelAnimationFrame(raf); el.classList.remove("on"); document.documentElement.classList.remove("upl-lock"); setTimeout(() => { if (!el.classList.contains("on")) el.hidden = true; }, 260); }
+    };
+  })();
   const asData = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ name: f.name, type: f.type || "application/octet-stream", data: r.result }); r.onerror = rej; r.readAsDataURL(f); });
   const scale = (f, max, q) => new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(f);
@@ -302,13 +348,19 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
       const failNow = () => { msg.className = "msg"; fail.hidden = false; fail.scrollIntoView({ behavior: "smooth", block: "center" }); };
       if (PREVIEW) { if (String(fd.get("name") || "").trim().toLowerCase() === "test-fehler") return failNow(); return doneView(rows, data.email, true); }
       send.disabled = true; send.textContent = T.m_sending;
+      const body = JSON.stringify(data);
+      upl.open(body.length);
+      window.addEventListener("beforeunload", uplGuard);
+      let ok = false;
       try {
-        const r = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) });
+        const r = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body });
         const j = await r.json(); if (!j.ok) throw new Error(j.error);
-        doneView(rows, data.email, false);
-        form.reset(); files.length = 0; draw();
-      } catch (_) { failNow(); }
-      finally { send.disabled = false; send.textContent = sendLabel; }
+        ok = true;
+      } catch (_) {}
+      window.removeEventListener("beforeunload", uplGuard);
+      try { if (ok) await upl.finish(); else upl.close(); } catch (_) {}
+      if (ok) { doneView(rows, data.email, false); form.reset(); files.length = 0; draw(); } else failNow();
+      send.disabled = false; send.textContent = sendLabel;
     });
   });
 }
