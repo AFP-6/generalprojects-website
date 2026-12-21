@@ -140,7 +140,7 @@ legend{font:400 20px/1 Anton,Impact,sans-serif;text-transform:uppercase;letter-s
 .f{display:grid;gap:6px;margin-bottom:16px;align-content:start}.f:last-child{margin-bottom:0}
 .f label,.lbl{font-weight:600;font-size:16px}
 .req{color:var(--accd)}
-input[type=text],input[type=email],input[type=tel],input[type=url],select,textarea{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);padding:12px 14px;min-height:48px;border:1px solid color-mix(in srgb,var(--muted) 50%,transparent);border-radius:var(--r);background:var(--bg)}
+input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],select,textarea{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);padding:12px 14px;min-height:48px;border:1px solid color-mix(in srgb,var(--muted) 50%,transparent);border-radius:var(--r);background:var(--bg)}
 textarea{min-height:120px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:3px solid color-mix(in srgb,var(--acc) 45%,transparent);border-color:var(--acc)}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -1015,3 +1015,12 @@ html.upl-lock{overflow:hidden}
 .upl-wait .upl-ic span{width:30px;height:30px;border-width:3.5px}
 .upl-wait .upl-hint{margin-bottom:0}
 [dir=rtl] .done-mail .done-addr{text-align:right}
+
+/* v23.3 Fachbetriebe-Formular */
+.f[hidden]{display:none!important}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.f.invalid .drop{border-color:#c4554d;box-shadow:0 0 0 3px rgba(196,85,77,.14)}
+#partnerform .thumbs:empty{display:none}
+.docs2>.f>.drop{padding:18px 14px}
+@media(min-width:601px){.docs2{gap:0 16px;margin-bottom:18px}.docs2>.f{display:grid;grid-row:span 4;grid-template-rows:subgrid;margin-bottom:0}.docs2>.f>.lbl{align-self:end}}

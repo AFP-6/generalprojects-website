@@ -215,6 +215,8 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     img.onerror = () => { URL.revokeObjectURL(url); rej(); };
     img.src = url;
   });
+  /* Dateiname mit Unterlagenart voran, höchstens 58 Zeichen, Endung bleibt erhalten */
+  const docName = (art, name) => { const m = /(\.[A-Za-z0-9]{1,5})$/.exec(name || ""), ext = m ? m[1] : "", stem = String(name || "datei").slice(0, ext ? -ext.length : undefined); return (art + "_" + stem).slice(0, 58 - ext.length) + ext; };
   const size = list => list.reduce((n, x) => n + x.data.length * 0.75, 0);
   const take = async (f, list, optimize) => {
     const isImg = /^image\//.test(f.type), room = TOTAL - size(list);
@@ -230,43 +232,45 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
   };
 
   document.querySelectorAll("form[data-type]").forEach(form => {
-    const files = [], input = form.querySelector("[data-files]"), drop = input && input.closest(".drop"),
-          thumbs = form.querySelector(".thumbs"), msg = form.querySelector(".msg"), send = form.querySelector("[type=submit]"),
-          MAX = input ? +(input.dataset.max || 8) : 0, sendLabel = send.textContent;
+    /* Ein Upload-Feld je Unterlagenart (data-art); data-need = Pflicht */
+    const ups = [...form.querySelectorAll("[data-files]")].map(input => ({ input, files: [], drop: input.closest(".drop"), f: input.closest(".f"),
+            thumbs: input.closest(".f").querySelector(".thumbs"), max: +(input.dataset.max || 8), art: input.dataset.art || "", need: input.hasAttribute("data-need") })),
+          allFiles = () => ups.flatMap(u => u.files), msg = form.querySelector(".msg"), send = form.querySelector("[type=submit]"), sendLabel = send.textContent;
     const show = (k, t) => { msg.className = "msg " + k; msg.textContent = t; };
     try {
       const pre = new URLSearchParams(location.search).get("leistung") || location.hash.slice(1);
       if (pre) form.querySelectorAll("input[name=leistung]").forEach(c => { if (c.dataset.slug === pre) c.checked = true; });
     } catch (_) {}
-    const draw = () => {
-      if (!thumbs) return; thumbs.innerHTML = "";
-      files.forEach((f, i) => {
+    const draw = u => {
+      if (!u.thumbs) return; u.thumbs.innerHTML = "";
+      u.files.forEach((f, i) => {
         const fig = document.createElement("figure"), b = document.createElement("button");
         if (f.type.startsWith("image/")) { const im = document.createElement("img"); im.src = f.data; im.alt = f.name; fig.append(im); }
         else fig.append(document.createTextNode("PDF " + f.name.slice(0, 18)));
         b.type = "button"; b.textContent = "×"; b.setAttribute("aria-label", T.m_remove || "×");
-        b.addEventListener("click", () => { files.splice(i, 1); draw(); });
-        fig.append(b); thumbs.append(fig);
+        b.addEventListener("click", () => { u.files.splice(i, 1); draw(u); });
+        fig.append(b); u.thumbs.append(fig);
       });
     };
     let adding = Promise.resolve();
-    const add = list => (adding = adding.then(() => addNow(list)).catch(() => {}));
-    const addNow = async list => {
+    const add = (u, list) => (adding = adding.then(() => addNow(u, list)).catch(() => {}));
+    const addNow = async (u, list) => {
       for (const f of list) {
-        if (files.length >= MAX) { show("err", fill(T.m_max, { n: MAX })); break; }
+        if (u.files.length >= u.max) { show("err", fill(T.m_max, { n: u.max })); break; }
         try {
-          if (f.type.startsWith("image/") || (f.type === "application/pdf" && input.accept.includes("pdf"))) files.push(await take(f, files, form.dataset.type === "kunde"));
+          if (f.type.startsWith("image/") || (f.type === "application/pdf" && u.input.accept.includes("pdf"))) u.files.push(await take(f, allFiles(), form.dataset.type === "kunde"));
           else throw 0;
         } catch (_) { show("err", fill(T.m_file, { f: f.name })); }
       }
-      draw();
+      draw(u); if (u.files.length) u.f.classList.remove("invalid");
     };
-    if (input) {
-      input.addEventListener("change", () => { add([...input.files]); input.value = ""; });
+    ups.forEach(u => {
+      const { input, drop } = u;
+      input.addEventListener("change", () => { add(u, [...input.files]); input.value = ""; });
       ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
       ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
-      drop.addEventListener("drop", e => add([...e.dataTransfer.files]));
-    }
+      drop.addEventListener("drop", e => add(u, [...e.dataTransfer.files]));
+    });
     /* Pflichtfelder: Hinweis direkt am Feld */
     const errFor = f => { let e = f.querySelector(":scope > .ferr"); if (!e) { e = document.createElement("span"); e.className = "ferr"; f.append(e); } return e; };
     const mark = (f, txt) => { f.classList.add("invalid"); errFor(f).textContent = txt; };
@@ -281,15 +285,28 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
       const sync = () => { other.required = otherBox.checked; other.tabIndex = otherBox.checked ? 0 : -1; };
       otherBox.addEventListener("change", sync); sync();
     }
+    /* Andere Rechtsform: Zusatzfeld erscheint nur bei dieser Auswahl und ist dann Pflicht */
+    const rf = form.querySelector("#p-form"), rfBox = form.querySelector("#p-form-x"), rfTxt = form.querySelector("#p-form-other");
+    const rfOther = () => !!rf && rf.value.startsWith("Andere");
+    if (rf && rfBox && rfTxt) {
+      const sync = () => { const on = rfOther(); rfBox.hidden = !on; rfTxt.required = on; if (!on) rfTxt.value = ""; };
+      rf.addEventListener("change", sync); form.addEventListener("reset", () => setTimeout(sync)); sync();
+    }
+    /* Meisterbrief: Feld erscheint nur bei „Meisterbetrieb = Ja“ und ist dann Pflicht */
+    const mst = form.querySelector("#p-meister"), mb = ups.find(u => u.f.id === "p-mb");
+    if (mst && mb) {
+      const sync = () => { const on = mst.value === "Ja"; mb.f.hidden = !on; if (!on) { mb.f.classList.remove("invalid"); adding = adding.then(() => { if (mst.value !== "Ja") { mb.files.length = 0; draw(mb); } }); } };
+      mst.addEventListener("change", sync); form.addEventListener("reset", () => setTimeout(sync)); sync();
+    }
     const fail = form.querySelector(".failbox"), grid = form.closest(".kgrid"), done = grid && grid.querySelector(".done");
     const lbl = f => { const l = f.querySelector(":scope > label, :scope > .lbl"); return l ? l.textContent.replace("*", "").replace(/\s+/g, " ").trim() : ""; };
     const summary = () => {
       const rows = [];
       form.querySelectorAll(".f").forEach(f => {
         const l = lbl(f); if (!l) return; let v = "";
-        if (f.querySelector("[data-files]")) v = files.length ? String(files.length) : "";
+        if (f.querySelector("[data-files]")) { const n = ups.find(u => u.f === f).files.length; v = n ? String(n) : ""; }
         else if (f.querySelector(".chips")) { v = [...f.querySelectorAll(".chips input:checked")].map(i => i.nextElementSibling.textContent.replace(/\u00ad/g, "").trim() + (isOther(i.value) && other && other.value.trim() ? ": " + other.value.trim() : "")).join(", "); }
-        else if (f.querySelector("select")) { const x = f.querySelector("select"); v = x.selectedIndex >= 0 ? x.options[x.selectedIndex].text : ""; }
+        else if (f.querySelector("select")) { const x = f.querySelector("select"); v = x.selectedIndex >= 0 && x.value ? x.options[x.selectedIndex].text : ""; }
         else if (f.querySelector("input[type=checkbox]")) v = f.querySelector("input[type=checkbox]").checked ? "✓" : "";
         else { const x = f.querySelector("input, textarea"); v = x ? x.value.trim() : ""; }
         if (v) rows.push([l, v.length > 600 ? v.slice(0, 600) + " …" : v]);
@@ -321,9 +338,11 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
         if (inp.type === "checkbox") { if (!inp.checked) { const c = inp.closest(".check"); c.classList.add("invalid"); bad.push(c); } return; }
         const f = inp.closest(".f"); const v = String(inp.value || "").trim();
         if (!v) { mark(f, T.req_field); bad.push(f); }
+        else if (inp.type === "number" && !(Number.isInteger(+v) && +v >= 1 && +v <= +(inp.max || 9999))) { mark(f, T.req_field); bad.push(f); }
         else if (inp.type === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { mark(f, T.m_email); bad.push(f); }
       });
       form.querySelectorAll("[data-req]").forEach(g => { if (!g.querySelector("input:checked")) { const f = g.closest(".f"); mark(f, T.req_choice); bad.push(f); } });
+      ups.forEach(u => { if (u.need && !u.f.hidden && !u.files.length) { mark(u.f, T.req_file); bad.push(u.f); } });   // Pflicht-Unterlagen
       if (bad.length) {
         bad.sort((a, b) => a.compareDocumentPosition(b) & 2 ? 1 : -1);
         const names = bad.map(f => { const l = f.querySelector(":scope > label, :scope > .lbl"); return l ? l.textContent.replace("*", "").trim() : ""; }).filter(Boolean);
@@ -334,15 +353,16 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
       }
       const multi = type === "kunde" ? "leistung" : "gewerke";
       if (fd.get("website")) return;
-      const data = { typ: type, sprache: G.lang || "de", seite: location.href, dateien: files };
-      for (const [k, v] of fd.entries()) if (!["dsgvo", "website", "leistung", "gewerke", "gewerk_sonstiges", "leistung_sonstiges"].includes(k)) data[k] = v;
+      const data = { typ: type, sprache: G.lang || "de", seite: location.href, dateien: ups.flatMap(u => u.files.map(x => u.art ? { name: docName(u.art, x.name), type: x.type, data: x.data, art: u.art } : x)) };
+      for (const [k, v] of fd.entries()) if (!["dsgvo", "website", "leistung", "gewerke", "gewerk_sonstiges", "leistung_sonstiges", "rechtsform_sonstiges"].includes(k)) data[k] = typeof v === "string" && ["vorname", "nachname"].includes(k) ? v.trim() : v;
+      if (type !== "kunde") { data.name = (data.vorname + " " + data.nachname).trim(); if (rfOther()) data.rechtsform = "Andere: " + String(fd.get("rechtsform_sonstiges") || "").trim(); }
       const otherTxt = String(fd.get("gewerk_sonstiges") || fd.get("leistung_sonstiges") || "").trim();
       data[multi === "leistung" ? "leistungen" : "gewerke"] = fd.getAll(multi).map(v => isOther(v) && otherTxt ? v + ": " + otherTxt : v).join(", ");
       data.rueckruf = fd.get("rueckruf") ? "ja" : "nein";
       if (type !== "kunde") data.gebiet = fd.get("base") + " · " + fd.get("radius");
       const rows = summary(); data.zusammenfassung = rows;
       const failNow = () => { msg.className = "msg"; fail.hidden = false; fail.scrollIntoView({ behavior: "smooth", block: "center" }); };
-      if (PREVIEW) { if (String(fd.get("name") || "").trim().toLowerCase() === "test-fehler") return failNow(); return doneView(rows, data.email, true); }
+      if (PREVIEW) { if (String(fd.get("name") || fd.get("nachname") || "").trim().toLowerCase() === "test-fehler") return failNow(); return doneView(rows, data.email, true); }
       send.disabled = true; send.textContent = T.m_sending;
       const body = JSON.stringify(data);
       upl.open(body.length);
@@ -355,7 +375,7 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
       } catch (_) {}
       window.removeEventListener("beforeunload", uplGuard);
       try { if (ok) await upl.finish(); else upl.close(); } catch (_) {}
-      if (ok) { doneView(rows, data.email, false); form.reset(); files.length = 0; draw(); } else failNow();
+      if (ok) { doneView(rows, data.email, false); form.reset(); ups.forEach(u => { u.files.length = 0; draw(u); }); } else failNow();
       send.disabled = false; send.textContent = sendLabel;
     });
   });
