@@ -248,6 +248,19 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     dd.addEventListener("change", up); dd.upd = up; up();
     const f = dd.closest("form"); if (f) f.addEventListener("reset", () => setTimeout(up, 0));
   });
+  // v24.1: Kopfzeilenhöhe für die Hero-Höhe; Hinweis „Mehr entdecken“ ausblenden, sobald gescrollt wird
+  {
+    const hd = document.querySelector("header"), rt = document.documentElement;
+    const setH = () => { if (hd) rt.style.setProperty("--hh", hd.offsetHeight + "px"); };
+    setH(); addEventListener("resize", setH, { passive: true });
+    // Hinweis nur, wenn der Hero genau in den Bildschirm passt (sonst zeigt der angeschnittene Inhalt selbst, dass es weitergeht)
+    const hero = document.querySelector(".hero.kz-full");
+    const fit = () => { if (!hero) return; const b = hero.getBoundingClientRect().bottom + scrollY; rt.classList.toggle("kz-cueon", b <= innerHeight + 2); };
+    fit(); addEventListener("resize", fit, { passive: true }); addEventListener("load", fit);
+    if (hero && "ResizeObserver" in window) new ResizeObserver(fit).observe(hero);
+    const sc = () => rt.classList.toggle("kz-scrolled", scrollY > 40);
+    sc(); addEventListener("scroll", sc, { passive: true });
+  }
   // v24: Animationen starten, sobald sichtbar (.kz-replay: bei jedem erneuten Hineinscrollen)
   {
     const els = document.querySelectorAll(".kz-next,.kz-map,.kz-play");
