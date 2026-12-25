@@ -258,6 +258,20 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     const fit = () => { if (!hero) return; const b = hero.getBoundingClientRect().bottom + scrollY; rt.classList.toggle("kz-cueon", b <= innerHeight + 2); };
     fit(); addEventListener("resize", fit, { passive: true }); addEventListener("load", fit);
     if (hero && "ResizeObserver" in window) new ResizeObserver(fit).observe(hero);
+    // v24.2: „Mehr entdecken“ scrollt sanft animiert (ca. 0,9 s, weich beschleunigt und abgebremst)
+    const cue = document.querySelector(".kz-cue");
+    if (cue) cue.addEventListener("click", e => {
+      const t = document.getElementById("mehr"); if (!t) return;
+      e.preventDefault();
+      const y0 = scrollY, y1 = Math.max(0, t.getBoundingClientRect().top + scrollY - (hd ? hd.offsetHeight : 0)), d = y1 - y0;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.abs(d) < 4) { scrollTo(0, y1); return; }
+      const dur = Math.min(1100, Math.max(700, Math.abs(d) * 1.1)), t0 = performance.now();
+      const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      let stop = false; const cancel = () => { stop = true; };
+      addEventListener("wheel", cancel, { passive: true, once: true }); addEventListener("touchstart", cancel, { passive: true, once: true });
+      const step = now => { if (stop) return; const p = Math.min(1, (now - t0) / dur); scrollTo(0, y0 + d * ease(p)); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
     const sc = () => rt.classList.toggle("kz-scrolled", scrollY > 40);
     sc(); addEventListener("scroll", sc, { passive: true });
   }
