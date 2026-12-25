@@ -231,6 +231,34 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     throw 0;
   };
 
+  // v24: Mehrfachauswahl als Aufklappliste (Leistungen / Gewerke) mit Auswahl-Pillen
+  document.querySelectorAll(".kz-dd").forEach(dd => {
+    const b = dd.querySelector(".kz-dd-btn"), p = dd.querySelector(".kz-pills"), lab = b.querySelector(".kz-ph"), ph = lab.textContent;
+    const tog = o => { dd.classList.toggle("open", o); b.setAttribute("aria-expanded", dd.classList.contains("open")); };
+    b.addEventListener("click", () => tog());
+    dd.querySelector(".kz-dd-done button").addEventListener("click", () => { tog(false); b.focus(); });
+    document.addEventListener("click", e => { if (!dd.contains(e.target)) tog(false); });
+    dd.addEventListener("keydown", e => { if (e.key === "Escape") { tog(false); b.focus(); } });
+    const up = () => {
+      const c = [...dd.querySelectorAll("input[type=checkbox]:checked")]; p.innerHTML = "";
+      c.forEach(i => { const name = i.nextElementSibling.textContent.replace(/\u00ad/g, ""), x = document.createElement("button");
+        x.type = "button"; x.setAttribute("aria-label", (T.dd_rm || "{x} ×").replace("{x}", name)); x.textContent = name + " ×"; x.onclick = () => i.click(); p.appendChild(x); });
+      lab.textContent = c.length ? (c.length === 1 ? (T.dd_n1 || "1") : (T.dd_n || "{n}").replace("{n}", c.length)) : ph; b.classList.toggle("has", c.length > 0);
+    };
+    dd.addEventListener("change", up); dd.upd = up; up();
+    const f = dd.closest("form"); if (f) f.addEventListener("reset", () => setTimeout(up, 0));
+  });
+  // v24: Animationen starten, sobald sichtbar (.kz-replay: bei jedem erneuten Hineinscrollen)
+  {
+    const els = document.querySelectorAll(".kz-next,.kz-map,.kz-play");
+    if (!("IntersectionObserver" in window)) els.forEach(e => e.classList.add("play"));
+    else if (els.length) {
+      const io = new IntersectionObserver(es => es.forEach(e => { const el = e.target, re = el.classList.contains("kz-replay");
+        if (e.intersectionRatio >= .3) { el.classList.add("play"); if (!re) io.unobserve(el); } else if (re && e.intersectionRatio === 0) el.classList.remove("play"); }), { threshold: [0, .3] });
+      els.forEach(e => io.observe(e));
+      setTimeout(() => els.forEach(e => { const r = e.getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0) e.classList.add("play"); }), 400);
+    }
+  }
   document.querySelectorAll("form[data-type]").forEach(form => {
     /* Ein Upload-Feld je Unterlagenart (data-art); data-need = Pflicht */
     const ups = [...form.querySelectorAll("[data-files]")].map(input => ({ input, files: [], drop: input.closest(".drop"), f: input.closest(".f"),
@@ -239,7 +267,7 @@ const HOURS = { 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [
     const show = (k, t) => { msg.className = "msg " + k; msg.textContent = t; };
     try {
       const pre = new URLSearchParams(location.search).get("leistung") || location.hash.slice(1);
-      if (pre) form.querySelectorAll("input[name=leistung]").forEach(c => { if (c.dataset.slug === pre) c.checked = true; });
+      if (pre) form.querySelectorAll("input[name=leistung]").forEach(c => { if (c.dataset.slug === pre) { c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); } });
     } catch (_) {}
     const draw = u => {
       if (!u.thumbs) return; u.thumbs.innerHTML = "";
